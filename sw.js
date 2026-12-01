@@ -1,53 +1,102 @@
-const C = 'pulseira-v3';
-const ARQ = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(ARQ))); self.skipWaiting(); });
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))));
+importScripts('https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/13.4.0/firebase-messaging-compat.js');
+
+// Cache do aplicativo
+const C = 'pulseira-v4';
+
+const ARQ = [
+  './',
+  './index.html',
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png'
+];
+
+// Instalação
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(C).then(cache => cache.addAll(ARQ))
+  );
+  self.skipWaiting();
+});
+
+// Ativação
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys().then(keys =>
+      Promise.all(
+        keys
+          .filter(key => key !== C)
+          .map(key => caches.delete(key))
+      )
+    )
+  );
   self.clients.claim();
 });
-// Rede primeiro; se estiver offline, usa o cache
-self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(fetch(e.request).then(r => {
-    const copia = r.clone(); caches.open(C).then(c => c.put(e.request, copia)); return r;
-  }).catch(() => caches.match(e.request)));
-});
-// Recebe notificações push
-self.addEventListener('push', event => {
-  let dados = {
-    title: 'Alerta de saúde',
-    body: 'Uma alteração nos sinais vitais foi detectada.'
-  };
 
-  if (event.data) {
-    try {
-      dados = { ...dados, ...event.data.json() };
-    } catch (erro) {
-      dados.body = event.data.text();
-    }
-  }
+// Cache e funcionamento offline
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET') return;
 
-  event.waitUntil(
-    self.registration.showNotification(dados.title, {
-      body: dados.body,
-      icon: './icon-192.png',
-      badge: './icon-192.png',
-      data: { url: './' }
-    })
+  event.respondWith(
+    fetch(event.request)
+      .then(response => {
+        const copia = response.clone();
+        caches.open(C).then(cache => cache.put(event.request, copia));
+        return response;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
 
-// Abre o aplicativo ao tocar na notificação
+// Configuração do Firebase
+firebase.initializeApp({
+  apiKey: "AIzaSyD_1AtIXBKEMLKENJ-uB0V9DD_WLz7DtFY"",
+  authDomain: "monitoramento-sinais-vitais.firebaseapp.com",
+  projectId: "monitoramento-sinais-vitais",
+  storageBucket: "monitoramento-sinais-vitais.firebasestorage.app",
+  messagingSenderId: "64240673692",
+  appId: "1:64240673692:web:4c595853e7162c63541e59"
+});
+
+const messaging = firebase.messaging();
+
+// Recebimento de notificações em segundo plano
+messaging.onBackgroundMessage(payload => {
+  const titulo =
+    payload.notification?.title ||
+    payload.data?.title ||
+    'Alerta de saúde';
+
+  const corpo =
+    payload.notification?.body ||
+    payload.data?.body ||
+    'Uma alteração nos sinais vitais foi detectada.';
+
+  return self.registration.showNotification(titulo, {
+    body: corpo,
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    data: { url: './' }
+  });
+});
+
+// Clique na notificação
 self.addEventListener('notificationclick', event => {
   event.notification.close();
 
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true })
-      .then(janelas => {
-        for (const janela of janelas) {
-          if ('focus' in janela) return janela.focus();
+    clients.matchAll({
+      type: 'window',
+      includeUncontrolled: true
+    }).then(janelas => {
+      for (const janela of janelas) {
+        if ('focus' in janela) {
+          return janela.focus();
         }
-        return clients.openWindow('./');
-      })
+      }
+
+      return clients.openWindow('./');
+    })
   );
 });
