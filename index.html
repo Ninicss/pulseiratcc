@@ -152,7 +152,25 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-messaging.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyD_1AtIXBKEMLKENJ-uB0V9DD_WLz7DtFY",
+  authDomain: "monitoramento-sinais-vitais.firebaseapp.com",
+  databaseURL: "https://monitoramento-sinais-vitais-default-rtdb.firebaseio.com",
+  projectId: "monitoramento-sinais-vitais",
+  storageBucket: "monitoramento-sinais-vitais.firebasestorage.app",
+  messagingSenderId: "64240673692",
+  appId: "1:64240673692:web:4c595853e7162c63541e59"
+};
+
+const firebaseApp = initializeApp(firebaseConfig);
+const messaging = getMessaging(firebaseApp);
+</script>
+
+</script>
 // UUIDs genéricos do protótipo; fallback para o BLE padrão de frequência cardíaca.
 const SERVICE_UUID = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
 const CHAR_UUID    = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';
