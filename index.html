@@ -126,8 +126,13 @@
       <button class="sec" id="btnTestarSom" style="margin-bottom:8px">Testar som</button>
       <button class="grande" id="btnSalvarCfg">Salvar ajustes</button></div>
     <div class="card"><h2>Testes</h2>
-      <button class="sec" id="btnSimular">Simular leitura normal</button>
-      <button class="perigo" id="btnSimularAlta">Simular alerta</button></div>
+  <button class="grande" onclick="ativarNotificacoes()" style="margin-bottom:10px">
+    Ativar notificações neste celular
+  </button>
+
+  <button class="sec" id="btnSimular">Simular leitura normal</button>
+  <button class="perigo" id="btnSimularAlta">Simular alerta</button>
+</div>
     <button class="grande" id="btnInstalar" style="display:none">Instalar aplicativo</button>
     <p class="aviso">Bluetooth: use Chrome no Android e abra o site por HTTPS. O app tenta primeiro o protocolo configurado e depois o padrão de frequência cardíaca (BLE 180D). Pressão e SpO2 dependem do protocolo específico da pulseira. Mantenha o app aberto. Protótipo: não substitui equipamento médico.</p>
   </section>
@@ -168,9 +173,38 @@ const firebaseConfig = {
 
 const firebaseApp = initializeApp(firebaseConfig);
 const messaging = getMessaging(firebaseApp);
-</script>
+const vapidKey = "BO9AioJMoNKq4T-npoTHvJ9qOJeTrbnOH9dkL6NJ-6UXXjGTA3PdvcICntiug5wuywxnHabn5qZ_m90EhddK4X4";
+  async function ativarNotificacoes() {
+  try {
+    const permissao = await Notification.requestPermission();
 
+    if (permissao !== 'granted') {
+      alert('Permissão para notificações não concedida.');
+      return;
+    }
+
+    const registro = await navigator.serviceWorker.register('./sw.js');
+
+    const token = await getToken(messaging, {
+      vapidKey: vapidKey,
+      serviceWorkerRegistration: registro
+    });
+
+    if (token) {
+      console.log('Token deste celular:', token);
+      alert('Notificações ativadas neste celular!');
+    } else {
+      alert('Não foi possível registrar este celular.');
+    }
+  } catch (erro) {
+    console.error('Erro ao ativar notificações:', erro);
+    alert('Erro ao ativar notificações. Confira o console.');
+  }
+}
+
+window.ativarNotificacoes = ativarNotificacoes;
 </script>
+  
 // UUIDs genéricos do protótipo; fallback para o BLE padrão de frequência cardíaca.
 const SERVICE_UUID = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
 const CHAR_UUID    = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';
