@@ -12,3 +12,42 @@ self.addEventListener('fetch', e => {
     const copia = r.clone(); caches.open(C).then(c => c.put(e.request, copia)); return r;
   }).catch(() => caches.match(e.request)));
 });
+// Recebe notificações push
+self.addEventListener('push', event => {
+  let dados = {
+    title: 'Alerta de saúde',
+    body: 'Uma alteração nos sinais vitais foi detectada.'
+  };
+
+  if (event.data) {
+    try {
+      dados = { ...dados, ...event.data.json() };
+    } catch (erro) {
+      dados.body = event.data.text();
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(dados.title, {
+      body: dados.body,
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      data: { url: './' }
+    })
+  );
+});
+
+// Abre o aplicativo ao tocar na notificação
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then(janelas => {
+        for (const janela of janelas) {
+          if ('focus' in janela) return janela.focus();
+        }
+        return clients.openWindow('./');
+      })
+  );
+});
