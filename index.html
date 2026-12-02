@@ -256,10 +256,10 @@ document.querySelectorAll('#menu button').forEach(b => b.onclick = () => {
 // ===== Classificação =====
 function nivelPressao(l) { if (l.sys >= cfg.sys || l.dia >= cfg.dia) return 'alto'; if (l.sys >= 140 || l.dia >= 90) return 'atencao'; return 'ok'; }
 function nivelSpo2(l) { if (l.spo2 <= cfg.spo2) return 'alto'; if (l.spo2 < 94) return 'atencao'; return 'ok'; }
-function nivelHr(l) { return (l.hr > 120 || l.hr < 50) ? 'atencao' : 'ok'; }
+const nivelHr = (l) => (!Number.isFinite(l.hr) || l.hr <= 0) ? 'ok' : (l.hr >= LIMITES_NOTIFICACAO.hr) ? 'alto' : (l.hr < 50 ? 'atencao' : 'ok');
 const nome = { ok: 'normal', atencao: 'atenção', alto: 'crítico' };
 function badge(id, n) { const e = $(id); e.className = 'badge ' + n; e.textContent = nome[n]; }
-function preocupante(l) { return nivelPressao(l) === 'alto' || nivelSpo2(l) === 'alto'; }
+const preocupante = (l) => nivelHr(l) === 'alto' || nivelPressao(l) === 'alto' || nivelSpo2(l) === 'alto';
 
 // ===== Tela =====
 function desenhar() {
@@ -291,6 +291,78 @@ function grafico() {
   g.stroke();
 }
 
+// Limites personalizados do aplicativo (não são um diagnóstico médico).
+const LIMITES_NOTIFICACAO = { hr: 70, sys: 119, dia: 78 };
+const INTERVALO_NOTIFICACAO = 60 * 1000; // 1 minuto por tipo de alerta.
+
+const controleNotificacoes = {
+  batimentos: { ultimo: -Infinity, enviando: false },
+  pressao: { ultimo: -Infinity, enviando: false }
+};
+
+async function enviarNotificacaoVital(tipo, titulo, corpo) {
+  if (!('Notification' in window) ||
+      !('serviceWorker' in navigator) ||
+      Notification.permission !== 'granted') return;
+
+  const controle = controleNotificacoes[tipo];
+
+  if (controle.enviando ||
+      Date.now() - controle.ultimo < INTERVALO_NOTIFICACAO) return;
+
+  controle.enviando = true;
+
+  try {
+    const registro = await navigator.serviceWorker.getRegistration();
+
+    if (!registro || !registro.active) {
+      console.warn(
+        'Aguarde o service worker ficar ativo para receber notificações.'
+      );
+      return;
+    }
+
+    await registro.showNotification(titulo, {
+      body: corpo,
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      tag: 'sinal-vital-' + tipo,
+      renotify: true,
+      data: { url: './', tipo }
+    });
+
+    controle.ultimo = Date.now();
+  } catch (erro) {
+    console.error('Erro ao notificar ' + tipo + ':', erro);
+  } finally {
+    controle.enviando = false;
+  }
+}
+
+function verificarNotificacoes(l) {
+  const envios = [];
+
+  if (nivelHr(l) === 'alto') {
+    envios.push(enviarNotificacaoVital(
+      'batimentos',
+      'Alerta de batimentos cardíacos',
+      `Batimentos: ${l.hr} bpm. bpm normal: ${LIMITES_NOTIFICACAO.hr} bpm.`
+    ));
+  }
+
+  if (Number.isFinite(l.sys) && l.sys > 0 &&
+      Number.isFinite(l.dia) && l.dia > 0 &&
+      nivelPressao(l) === 'alto') {
+    envios.push(enviarNotificacaoVital(
+      'pressao',
+      'Alerta de pressão arterial',
+      `Pressão: ${l.sys}/${l.dia} mmHg. pressão arterial normal: ${cfg.sys}/${cfg.dia} mmHg.`
+    ));
+  }
+
+  return Promise.allSettled(envios);
+}
+
 // ===== Leituras =====
 function tratar(l) {
   ultima = l;
@@ -299,7 +371,7 @@ function tratar(l) {
   $('coracao').style.animationDuration = (60 / Math.max(40, Math.min(180, l.hr))) + 's';
   historico.unshift({ ts: Date.now(), sys: l.sys, dia: l.dia, hr: l.hr, spo2: l.spo2 });
   historico = historico.slice(0, 200); gravar('historico', historico);
-  desenhar(); grafico();
+  desenhar(); grafico(); void verificarNotificacoes(l);
   if (preocupante(l) && !alertaAtivo && Date.now() - ultimoAlertaReal >= 5 * 60 * 1000) iniciarAlerta(l, false);
 }
 
@@ -430,7 +502,6 @@ function interpretarLeituraBLE(valor) {
 
         const leitura = { hr, spo2, sys, dia };
         tratar(leitura);
-        if (tipo === 'A' && !alertaAtivo) iniciarAlerta(leitura, false);
         return;
       }
     }
@@ -451,6 +522,7 @@ function interpretarLeituraBLE(valor) {
     if (hr > 0 && hr < 250) {
       $('vHr').textContent = hr;
       badge('bHr', nivelHr({ hr }));
+      void verificarNotificacoes({ hr });
       $('coracao').style.animationDuration = (60 / Math.max(40, Math.min(180, hr))) + 's';
       toast('Frequência cardíaca recebida. Pressão e SpO2 exigem protocolo próprio.');
     }
